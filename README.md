@@ -1,12 +1,12 @@
 # chrisdlg.com
 
-Personal site for Chris De La Garza — Staff Solutions Engineer. Built with Astro 6 and deployed to Cloudflare Workers.
+Personal site for Chris De La Garza — Staff Solutions Engineer. Built with Astro 7 and deployed to Cloudflare Workers.
 
 **Live:** [chrisdlg.com](https://chrisdlg.com)
 
 ## Stack
 
-- [Astro 6](https://astro.build) — static output
+- [Astro 7](https://astro.build) — static output
 - [Cloudflare Workers](https://workers.cloudflare.com) — hosting as an assets-only Worker (static assets, no server bundle)
 - Vanilla CSS — retro amber/parchment palette (SNES RPG meets Fallout terminal)
 - Canvas 2D — animated sprite strip in the footer (user + dog walking across screen)

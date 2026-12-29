@@ -8,6 +8,10 @@ import sitemap from '@astrojs/sitemap';
 // main/binding in wrangler.jsonc.
 export default defineConfig({
   output: 'static',
+  // Astro 7 changed the default to 'jsx', which strips whitespace between
+  // inline elements (nav links and inline text ran together). true is the
+  // HTML-aware compression Astro 6 used.
+  compressHTML: true,
   site: 'https://chrisdlg.com',
   integrations: [
     sitemap(),
