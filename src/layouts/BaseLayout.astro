@@ -52,13 +52,11 @@ const ogImageURL = new URL(ogImage, Astro.site ?? Astro.url).toString();
       <slot />
     </main>
     <Footer />
-    <canvas id="game-strip" style="position:fixed;bottom:0;left:0;width:100%;height:150px;z-index:1;pointer-events:none;image-rendering:pixelated;"></canvas>
+    <canvas id="game-strip" style="position:fixed;bottom:0;left:0;width:100%;height:150px;z-index:1;pointer-events:none;"></canvas>
   </body>
 </html>
 
 <script>
-import { HERO, DOG, composeFrame, type Sprite } from '../lib/sprites';
-
 (function () {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -67,92 +65,93 @@ import { HERO, DOG, composeFrame, type Sprite } from '../lib/sprites';
   const ctx = canvas.getContext('2d')!;
 
   const STRIP_H = 150;
-  const GROUND  = STRIP_H - 16;
+  const GROUND  = STRIP_H - 14;
   const BG      = '#0b0912';
-  const SCALE   = 3;          // whole screen pixels per sprite pixel, so edges stay crisp
-  const GAP     = 4 * SCALE;  // between Chris and Archie
-  const SPEED   = 36;         // px per second
-  const STEP_MS = 160;        // per walk frame
-  const SIP_MS  = 1400;
-  const SIP_FRAME = 4;
+
+  // /sprites/strip.png, drawn at 2x so it is 1:1 on a retina screen. Rows of
+  // equal-width cells, each figure standing on the bottom edge of its cell:
+  //   Chris: 0-3 walk (the lifted leg alternates), 4 raise cup, 5 sip, 6 lower, 7 content
+  //   Archie: 0-2 trot
+  const HERO = { y: 0,   w: 132, h: 226, scale: 0.5 };
+  const DOG  = { y: 226, w: 187, h: 156, scale: 0.5 };
+  const WALK = [0, 1, 2, 3];
+  const SIP  = [[4, 350], [5, 1000], [6, 350], [7, 700]] as const;
+  const TROT = [0, 1, 2, 1];
+  const STEP_MS = 220;
+  const SPEED   = 30;            // px per second
+  const OVERLAP = 18;            // Archie walks close at Chris's heel
 
   function resize() { canvas.width = window.innerWidth; canvas.height = STRIP_H; }
   resize();
   window.addEventListener('resize', resize, { passive: true });
 
-  // each frame rendered once, at one canvas pixel per sprite pixel
-  function bake(s: Sprite): HTMLCanvasElement[] {
-    return s.frames.map((layers) => {
-      const c = document.createElement('canvas');
-      c.width = s.width; c.height = s.height;
-      const g = c.getContext('2d')!;
-      composeFrame(s, layers).forEach((row, y) => [...row].forEach((ch, x) => {
-        if (ch === '.') return;
-        g.fillStyle = s.palette[ch];
-        g.fillRect(x, y, 1, 1);
-      }));
-      return c;
-    });
-  }
-  const hero = bake(HERO);
-  const dog  = bake(DOG);
-  const heroW = HERO.width * SCALE;
-  const duoW  = heroW + GAP + DOG.width * SCALE;
+  const sheet = new Image();
+  sheet.src = '/sprites/strip.png';
+  sheet.onload = () => {
+    const heroW = HERO.w * HERO.scale;
+    const dogW  = DOG.w * DOG.scale;
+    const duoW  = heroW + dogW - OVERLAP;
 
-  let x = -duoW;
-  let last = 0;
-  let walkT = 0;
-  let sipUntil = 0;
-  let nextSip = 6000 + Math.random() * 6000;
-  let paused = false;
-  document.addEventListener('visibilitychange', () => { paused = document.hidden; last = 0; });
+    let x = -duoW, last = 0, walkT = 0;
+    let sipAt = -1;                              // ms into the current sip, -1 when walking
+    let nextSip = 5000 + Math.random() * 5000;
+    let paused = false;
+    document.addEventListener('visibilitychange', () => { paused = document.hidden; last = 0; });
 
-  function sprite(frame: HTMLCanvasElement, s: Sprite, dx: number) {
-    ctx.drawImage(frame, Math.round(dx), GROUND - s.height * SCALE, s.width * SCALE, s.height * SCALE);
-  }
-
-  function draw(ts: number) {
-    requestAnimationFrame(draw);
-    if (paused) return;
-    const dt = last ? Math.min(ts - last, 100) : 0;
-    last = ts;
-
-    const W = canvas.width;
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = BG;
-    ctx.fillRect(0, 0, W, STRIP_H);
-    ctx.fillStyle = 'rgba(200,144,42,0.022)';
-    for (let y = 0; y < STRIP_H; y += 3) ctx.fillRect(0, y, W, 1);
-    ctx.strokeStyle = 'rgba(200,144,42,0.38)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 4]);
-    ctx.beginPath(); ctx.moveTo(0, GROUND + 2); ctx.lineTo(W, GROUND + 2); ctx.stroke();
-    ctx.setLineDash([]);
-
-    // walk, and every so often stop for a sip while Archie waits
-    const sipping = ts < sipUntil;
-    if (!sipping) {
-      walkT += dt;
-      x += SPEED * dt / 1000;
-      nextSip -= dt;
-      if (nextSip <= 0 && x > 0 && x < W - duoW) {
-        sipUntil = ts + SIP_MS;
-        nextSip = 8000 + Math.random() * 8000;
-      }
+    function cell(c: typeof HERO, i: number, dx: number, lift = 0) {
+      const w = c.w * c.scale, h = c.h * c.scale;
+      ctx.drawImage(sheet, i * c.w, c.y, c.w, c.h, Math.round(dx), GROUND - h - lift, w, h);
     }
-    if (x > W + 20) x = -duoW;
 
-    const step = Math.floor(walkT / STEP_MS) % 4;
-    sprite(hero[sipping ? SIP_FRAME : step], HERO, x);
-    sprite(dog[sipping ? 1 : step], DOG, x + heroW + GAP);
+    function draw(ts: number) {
+      requestAnimationFrame(draw);
+      if (paused) return;
+      const dt = last ? Math.min(ts - last, 100) : 0;
+      last = ts;
 
-    const grad = ctx.createLinearGradient(0, 0, 0, 18);
-    grad.addColorStop(0, BG);
-    grad.addColorStop(1, 'rgba(11,9,18,0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, 18);
-  }
+      const W = canvas.width;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, W, STRIP_H);
+      ctx.fillStyle = 'rgba(200,144,42,0.022)';
+      for (let y = 0; y < STRIP_H; y += 3) ctx.fillRect(0, y, W, 1);
+      ctx.strokeStyle = 'rgba(200,144,42,0.38)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(0, GROUND + 2); ctx.lineTo(W, GROUND + 2); ctx.stroke();
+      ctx.setLineDash([]);
 
-  requestAnimationFrame(draw);
+      let heroFrame: number, dogFrame = 0, dogLift = 0;
+      if (sipAt >= 0) {
+        // stopped for a sip; Archie waits
+        sipAt += dt;
+        let t = sipAt, i = 0;
+        while (i < SIP.length && t >= SIP[i][1]) t -= SIP[i++][1];
+        if (i >= SIP.length) { sipAt = -1; heroFrame = WALK[0]; }
+        else heroFrame = SIP[i][0];
+      } else {
+        walkT += dt;
+        x += SPEED * dt / 1000;
+        nextSip -= dt;
+        if (nextSip <= 0 && x > 0 && x < W - duoW) { sipAt = 0; nextSip = 9000 + Math.random() * 8000; }
+        const step = Math.floor(walkT / STEP_MS);
+        heroFrame = WALK[step % WALK.length];
+        dogFrame = TROT[step % TROT.length];
+        dogLift = step % 2 ? 2 : 0;
+      }
+      if (x > W + 20) x = -duoW;
+
+      cell(HERO, heroFrame, x);
+      cell(DOG, dogFrame, x + heroW - OVERLAP, dogLift);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 14);
+      grad.addColorStop(0, BG);
+      grad.addColorStop(1, 'rgba(11,9,18,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, 14);
+    }
+    requestAnimationFrame(draw);
+  };
 })();
 </script>

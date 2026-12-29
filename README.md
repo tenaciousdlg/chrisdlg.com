@@ -29,9 +29,8 @@ src/
     404.astro                # custom 404 page
   data/
     resume.json              # SINGLE SOURCE for /resume and the three PDFs
-  lib/
-    sprites.ts               # Chris + Archie pixel art for the walking strip, as text
 public/
+  sprites/strip.png          # Chris + Archie walking strip (layout in BaseLayout.astro)
   doodles/                   # art
   *.pdf                      # resume downloads, generated (see below)
 scripts/
