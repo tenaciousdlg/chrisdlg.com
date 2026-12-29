@@ -24,11 +24,11 @@ src/
     blog/                    # markdown blog posts
     projects.astro
     resume.astro             # resume, rendered from src/data/resume.json
-  data/
-    resume.json              # SINGLE SOURCE for /resume and the three PDFs
     doodles.astro
     rss.xml.ts               # RSS feed
     404.astro                # custom 404 page
+  data/
+    resume.json              # SINGLE SOURCE for /resume and the three PDFs
 public/
   sprites/                   # me.png, dog.png sprite sheets
   doodles/                   # art
